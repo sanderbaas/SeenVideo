@@ -93,13 +93,21 @@ class HomeViewModel @Inject constructor(
     private val _selectedGroupId = MutableStateFlow<Long?>(-1L)
     val selectedGroupId = _selectedGroupId.asStateFlow()
 
+    private val _searchQuery = MutableStateFlow("")
+    val searchQuery = _searchQuery.asStateFlow()
+
+    private val _isSearchingOnline = MutableStateFlow(false)
+    val isSearchingOnline = _isSearchingOnline.asStateFlow()
+
     val uiState: StateFlow<HomeUiState> = combine(
         repository.allVideos,
         repository.allChannels,
         repository.allGroups,
         _selectedChannelId,
         _selectedGroupId,
-        _isWatchLaterSelected
+        _isWatchLaterSelected,
+        _searchQuery,
+        _isSearchingOnline
     ) { flows ->
         val videos = flows[0] as List<VideoEntity>
         val channels = flows[1] as List<ChannelEntity>
@@ -107,6 +115,8 @@ class HomeViewModel @Inject constructor(
         val selectedId = flows[3] as String?
         val selectedGroupId = flows[4] as Long?
         val watchLaterOnly = flows[5] as Boolean
+        val query = (flows[6] as String).trim()
+        val searchingOnline = flows[7] as Boolean
 
         // If no groups exist, we don't want any group filtering
         val effectiveGroupId = if (groups.isEmpty()) -1L else selectedGroupId
@@ -127,14 +137,24 @@ class HomeViewModel @Inject constructor(
             }
 
             // 3. Category Filter
-            if (watchLaterOnly) {
+            val matchesCategory = if (watchLaterOnly) {
                 video.watchLaterItemId != null
             } else if (selectedId != null) {
                 video.channelId == selectedId
             } else {
-                // "Home" mode
-                channel?.showOnHome ?: false
+                // "Home" mode: if searching, allow matching videos across all channels
+                if (query.isNotEmpty()) true else (channel?.showOnHome ?: false)
             }
+            if (!matchesCategory) return@filter false
+
+            // 4. Search Query Filter
+            if (query.isNotEmpty()) {
+                val matchesTitle = video.title.contains(query, ignoreCase = true)
+                val matchesChannel = video.channelName.contains(query, ignoreCase = true)
+                if (!matchesTitle && !matchesChannel) return@filter false
+            }
+
+            true
         }
 
         val filteredChannels = when (effectiveGroupId) {
@@ -148,13 +168,39 @@ class HomeViewModel @Inject constructor(
             groups = groups,
             selectedChannelId = selectedId,
             selectedGroupId = selectedGroupId,
-            isWatchLaterSelected = watchLaterOnly
+            isWatchLaterSelected = watchLaterOnly,
+            searchQuery = query,
+            isSearchingOnline = searchingOnline
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = HomeUiState()
     )
+
+    fun onSearchQueryChange(query: String) {
+        _searchQuery.value = query
+    }
+
+    fun clearSearchQuery() {
+        _searchQuery.value = ""
+    }
+
+    fun searchYouTubeOnline() {
+        val query = _searchQuery.value.trim()
+        if (query.isEmpty() || _isSearchingOnline.value) return
+        viewModelScope.launch {
+            _isSearchingOnline.value = true
+            try {
+                repository.searchVideosOnYouTube(
+                    query = query,
+                    channelId = _selectedChannelId.value
+                )
+            } finally {
+                _isSearchingOnline.value = false
+            }
+        }
+    }
 
     fun refresh() {
         viewModelScope.launch {
@@ -243,5 +289,7 @@ data class HomeUiState(
     val groups: List<ChannelGroupEntity> = emptyList(),
     val selectedChannelId: String? = null,
     val selectedGroupId: Long? = null,
-    val isWatchLaterSelected: Boolean = false
+    val isWatchLaterSelected: Boolean = false,
+    val searchQuery: String = "",
+    val isSearchingOnline: Boolean = false
 )

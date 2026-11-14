@@ -5,12 +5,16 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.AddCircle
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material3.*
@@ -29,6 +33,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -84,6 +89,46 @@ fun VideoListScreen(
             ) {
                 Text("Inloggen met Google voor Playlist Sync")
             }
+        }
+
+        // Video Search Bar
+        val selectedChannelName = uiState.channels.find { it.id == uiState.selectedChannelId }?.name
+        val selectedGroupName = uiState.groups.find { it.id == uiState.selectedGroupId }?.name
+        val searchPlaceholder = when {
+            selectedChannelName != null -> "Zoek in $selectedChannelName..."
+            selectedGroupName != null -> "Zoek in $selectedGroupName..."
+            uiState.isWatchLaterSelected -> "Zoek in Kijk later..."
+            else -> "Zoek video's in kanalen..."
+        }
+
+        OutlinedTextField(
+            value = uiState.searchQuery,
+            onValueChange = { viewModel.onSearchQueryChange(it) },
+            placeholder = { Text(searchPlaceholder) },
+            leadingIcon = {
+                Icon(Icons.Default.Search, contentDescription = "Zoeken")
+            },
+            trailingIcon = {
+                if (uiState.searchQuery.isNotEmpty()) {
+                    IconButton(onClick = { viewModel.clearSearchQuery() }) {
+                        Icon(Icons.Default.Close, contentDescription = "Wissen")
+                    }
+                }
+            },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { viewModel.searchYouTubeOnline() }),
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+        )
+
+        if (uiState.isSearchingOnline) {
+            LinearProgressIndicator(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+            )
         }
 
         // Group Selection Pills (only if groups exist)
@@ -160,22 +205,41 @@ fun VideoListScreen(
             onRefresh = { viewModel.refresh() },
             modifier = Modifier.weight(1f)
         ) {
-            if (uiState.videos.isEmpty() && !isRefreshing) {
+            if (uiState.videos.isEmpty() && !isRefreshing && !uiState.isSearchingOnline) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
-                    val message = when {
-                        uiState.isWatchLaterSelected -> "Geen video's in Kijk later"
-                        uiState.selectedChannelId != null -> "Geen video's gevonden voor dit kanaal"
-                        uiState.channels.isEmpty() -> "Voeg een kanaal toe bij 'Kanalen'"
-                        else -> "Geen video's om te tonen"
+                    if (uiState.searchQuery.isNotEmpty()) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.padding(16.dp)
+                        ) {
+                            Text(
+                                text = "Geen lokale video's gevonden voor '${uiState.searchQuery}'",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.outline
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Button(onClick = { viewModel.searchYouTubeOnline() }) {
+                                Icon(Icons.Default.Search, contentDescription = null)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Zoek op YouTube")
+                            }
+                        }
+                    } else {
+                        val message = when {
+                            uiState.isWatchLaterSelected -> "Geen video's in Kijk later"
+                            uiState.selectedChannelId != null -> "Geen video's gevonden voor dit kanaal"
+                            uiState.channels.isEmpty() -> "Voeg een kanaal toe bij 'Kanalen'"
+                            else -> "Geen video's om te tonen"
+                        }
+                        Text(
+                            text = message,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.outline
+                        )
                     }
-                    Text(
-                        text = message,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.outline
-                    )
                 }
             }
 
@@ -197,6 +261,23 @@ fun VideoListScreen(
                         onWatchLaterClick = { viewModel.toggleWatchLater(video.id, video.watchLaterItemId == null) },
                         onPlayClick = { viewModel.playVideo(video) }
                     )
+                }
+
+                if (uiState.searchQuery.isNotEmpty() && !uiState.isSearchingOnline) {
+                    item {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            OutlinedButton(onClick = { viewModel.searchYouTubeOnline() }) {
+                                Icon(Icons.Default.Search, contentDescription = null)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Zoek meer op YouTube")
+                            }
+                        }
+                    }
                 }
 
                 if (isLoadingMore) {

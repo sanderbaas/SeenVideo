@@ -539,6 +539,55 @@ class YouTubeRepository @Inject constructor(
         }
     }
 
+    suspend fun searchVideosOnYouTube(query: String, channelId: String? = null): List<VideoEntity> {
+        if (query.isBlank()) return emptyList()
+        
+        return try {
+            val response = apiService.search(
+                query = query,
+                channelId = channelId,
+                type = "video",
+                maxResults = 25,
+                apiKey = apiKey
+            )
+            
+            val items = response.items ?: return emptyList()
+            val videoIdsString = items.mapNotNull { it.id.videoId }.joinToString(",")
+            if (videoIdsString.isEmpty()) return emptyList()
+
+            val detailsResponse = apiService.getVideoDetails(ids = videoIdsString, apiKey = apiKey)
+            val currentExistingVideos = videoDao.getAllVideos().first()
+            val watchedIds = currentExistingVideos.filter { it.isWatched }.associateBy({ it.id }, { it.playlistItemId })
+            val watchLaterIds = currentExistingVideos.filter { it.watchLaterItemId != null }.associateBy({ it.id }, { it.watchLaterItemId })
+
+            val validVideos = detailsResponse.items.mapNotNull { item ->
+                val searchItem = items.find { it.id.videoId == item.id } ?: return@mapNotNull null
+                val snippet = searchItem.snippet
+                
+                VideoEntity(
+                    id = item.id,
+                    title = Html.fromHtml(snippet.title, Html.FROM_HTML_MODE_LEGACY).toString(),
+                    thumbnailUrl = snippet.thumbnails.high?.url ?: snippet.thumbnails.medium?.url ?: snippet.thumbnails.default.url,
+                    channelId = snippet.channelId ?: (channelId ?: ""),
+                    channelName = snippet.channelTitle ?: "Onbekend kanaal",
+                    duration = formatDuration(item.contentDetails.duration),
+                    isWatched = watchedIds.containsKey(item.id),
+                    playlistItemId = watchedIds[item.id],
+                    watchLaterItemId = watchLaterIds[item.id],
+                    publishedAt = try { Instant.parse(snippet.publishedAt).toEpochMilli() } catch (e: Exception) { 0L }
+                )
+            }
+            
+            if (validVideos.isNotEmpty()) {
+                videoDao.insertVideos(validVideos)
+            }
+            validVideos
+        } catch (e: Exception) {
+            Log.e("YouTubeRepository", "Video search failed for query '$query'", e)
+            emptyList()
+        }
+    }
+
     suspend fun addChannelById(channelId: String, name: String): Boolean {
         Log.d("YouTubeRepository", "Adding channel by ID: $channelId ($name)")
         

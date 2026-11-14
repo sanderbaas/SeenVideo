@@ -1,0 +1,3 @@
+- Added video search functionality across channels and within specific channels.
+- Instant local search filtering and optional online YouTube API search.
+- Version bumped to 1.4.
