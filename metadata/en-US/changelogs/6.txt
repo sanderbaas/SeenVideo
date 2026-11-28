@@ -1,0 +1,4 @@
+- Added video search bar to quickly search by title and channel name.
+- Added detailed video duration filters (0-5 min, 5-10 min, 10-15 min, 15-20 min, >20 min).
+- Collapsible search UI placed directly to the left of "Home" and in the top bar.
+- Instant local search filtering and optional online YouTube API search.

@@ -21,6 +21,20 @@ import javax.inject.Inject
 
 import nl.baasmail.seenvideo.ui.auth.AuthManager
 
+enum class DurationFilter(
+    val label: String,
+    val apiValue: String?,
+    val minSec: Int,
+    val maxSec: Int
+) {
+    ALL("Alle lengtes", null, 0, Int.MAX_VALUE),
+    RANGE_0_5("0 - 5 min", "short", 1, 300),
+    RANGE_5_10("5 - 10 min", "medium", 301, 600),
+    RANGE_10_15("10 - 15 min", "medium", 601, 900),
+    RANGE_15_20("15 - 20 min", "medium", 901, 1200),
+    RANGE_OVER_20("> 20 min", "long", 1201, Int.MAX_VALUE)
+}
+
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     private val repository: YouTubeRepository,
@@ -99,6 +113,12 @@ class HomeViewModel @Inject constructor(
     private val _isSearchingOnline = MutableStateFlow(false)
     val isSearchingOnline = _isSearchingOnline.asStateFlow()
 
+    private val _selectedDurationFilter = MutableStateFlow(DurationFilter.ALL)
+    val selectedDurationFilter = _selectedDurationFilter.asStateFlow()
+
+    private val _isSearchVisible = MutableStateFlow(false)
+    val isSearchVisible = _isSearchVisible.asStateFlow()
+
     val uiState: StateFlow<HomeUiState> = combine(
         repository.allVideos,
         repository.allChannels,
@@ -107,7 +127,9 @@ class HomeViewModel @Inject constructor(
         _selectedGroupId,
         _isWatchLaterSelected,
         _searchQuery,
-        _isSearchingOnline
+        _isSearchingOnline,
+        _selectedDurationFilter,
+        _isSearchVisible
     ) { flows ->
         val videos = flows[0] as List<VideoEntity>
         val channels = flows[1] as List<ChannelEntity>
@@ -117,9 +139,12 @@ class HomeViewModel @Inject constructor(
         val watchLaterOnly = flows[5] as Boolean
         val query = (flows[6] as String).trim()
         val searchingOnline = flows[7] as Boolean
+        val durationFilter = flows[8] as DurationFilter
+        val searchVisible = flows[9] as Boolean
 
         // If no groups exist, we don't want any group filtering
         val effectiveGroupId = if (groups.isEmpty()) -1L else selectedGroupId
+        val isFilteringActive = searchVisible && (query.isNotEmpty() || durationFilter != DurationFilter.ALL)
 
         val filteredVideos = videos.filter { video ->
             val channel = channels.find { it.id == video.channelId }
@@ -142,16 +167,26 @@ class HomeViewModel @Inject constructor(
             } else if (selectedId != null) {
                 video.channelId == selectedId
             } else {
-                // "Home" mode: if searching, allow matching videos across all channels
-                if (query.isNotEmpty()) true else (channel?.showOnHome ?: false)
+                // "Home" mode: if searching/filtering, allow matching videos across all channels
+                if (isFilteringActive) true else (channel?.showOnHome ?: false)
             }
             if (!matchesCategory) return@filter false
 
-            // 4. Search Query Filter
-            if (query.isNotEmpty()) {
-                val matchesTitle = video.title.contains(query, ignoreCase = true)
-                val matchesChannel = video.channelName.contains(query, ignoreCase = true)
-                if (!matchesTitle && !matchesChannel) return@filter false
+            if (searchVisible) {
+                // 4. Search Query Filter
+                if (query.isNotEmpty()) {
+                    val matchesTitle = video.title.contains(query, ignoreCase = true)
+                    val matchesChannel = video.channelName.contains(query, ignoreCase = true)
+                    if (!matchesTitle && !matchesChannel) return@filter false
+                }
+
+                // 5. Duration Filter
+                val durationSec = video.getDurationInSeconds()
+                val matchesDuration = when (durationFilter) {
+                    DurationFilter.ALL -> true
+                    else -> durationSec >= durationFilter.minSec && durationSec <= durationFilter.maxSec
+                }
+                if (!matchesDuration) return@filter false
             }
 
             true
@@ -170,13 +205,32 @@ class HomeViewModel @Inject constructor(
             selectedGroupId = selectedGroupId,
             isWatchLaterSelected = watchLaterOnly,
             searchQuery = query,
-            isSearchingOnline = searchingOnline
+            isSearchingOnline = searchingOnline,
+            selectedDurationFilter = durationFilter,
+            isSearchVisible = searchVisible
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = HomeUiState()
     )
+
+    fun toggleSearchVisible() {
+        val newState = !_isSearchVisible.value
+        _isSearchVisible.value = newState
+        if (!newState) {
+            clearSearchQuery()
+            selectDurationFilter(DurationFilter.ALL)
+        }
+    }
+
+    fun setSearchVisible(visible: Boolean) {
+        _isSearchVisible.value = visible
+        if (!visible) {
+            clearSearchQuery()
+            selectDurationFilter(DurationFilter.ALL)
+        }
+    }
 
     fun onSearchQueryChange(query: String) {
         _searchQuery.value = query
@@ -186,15 +240,23 @@ class HomeViewModel @Inject constructor(
         _searchQuery.value = ""
     }
 
+    fun selectDurationFilter(filter: DurationFilter) {
+        _selectedDurationFilter.value = filter
+    }
+
     fun searchYouTubeOnline() {
         val query = _searchQuery.value.trim()
-        if (query.isEmpty() || _isSearchingOnline.value) return
+        val durationFilter = _selectedDurationFilter.value
+        if (query.isEmpty() && _selectedChannelId.value.isNullOrEmpty() && durationFilter == DurationFilter.ALL) return
+        if (_isSearchingOnline.value) return
+        
         viewModelScope.launch {
             _isSearchingOnline.value = true
             try {
                 repository.searchVideosOnYouTube(
                     query = query,
-                    channelId = _selectedChannelId.value
+                    channelId = _selectedChannelId.value,
+                    videoDuration = durationFilter.apiValue
                 )
             } finally {
                 _isSearchingOnline.value = false
@@ -291,5 +353,7 @@ data class HomeUiState(
     val selectedGroupId: Long? = null,
     val isWatchLaterSelected: Boolean = false,
     val searchQuery: String = "",
-    val isSearchingOnline: Boolean = false
+    val isSearchingOnline: Boolean = false,
+    val selectedDurationFilter: DurationFilter = DurationFilter.ALL,
+    val isSearchVisible: Boolean = false
 )

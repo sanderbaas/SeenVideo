@@ -12,6 +12,7 @@ interface YouTubeApiService {
         @Query("part") part: String = "snippet",
         @Query("q") query: String? = null,
         @Query("channelId") channelId: String? = null,
+        @Query("videoDuration") videoDuration: String? = null,
         @Query("type") type: String = "video",
         @Query("maxResults") maxResults: Int = 25,
         @Query("pageToken") pageToken: String? = null,

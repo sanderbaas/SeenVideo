@@ -2,16 +2,22 @@
 
 Alle belangrijke wijzigingen aan het SeenVideo-project worden in dit bestand bijgehouden.
 
+## [1.5] - 2025-02-23
+
+### Toegevoegd
+- **Inklapbare Video Zoekbalk & Videoduur Filters**:
+  - Zoek-icoon toegevoegd direct **links van "Home"** in de kanaalbalk en in de bovenbalk.
+  - Klikken op het zoek-icoon klapt de zoekbalk en videoduur-filters uit en opent automatisch het toetsenbord.
+  - **Gedetailleerde Videoduur Filters**: Filterchips voor *"0 - 5 min"*, *"5 - 10 min"*, *"10 - 15 min"*, *"15 - 20 min"*, *" > 20 min"*.
+  - Instant lokale filtering tijdens het typen/selecteren.
+  - Mogelijkheid om direct via de YouTube Data API te zoeken binnen een specifiek kanaal of over alle kanalen.
+  - Automatische opslag van gevonden YouTube-video's in de lokale Room-database.
+
 ## [1.4] - 2025-02-23
 
 ### Toegevoegd
-- **Video Zoekfunctionaliteit**:
-  - Zoekbalk toegevoegd bovenaan het videoscherm om snel te zoeken op videotitel en kanaalnaam.
-  - Slimme zoekopdracht-placeholders gebaseerd op de actieve selectie (*"Zoek in [Kanaal]..."*, *"Zoek in [Groep]..."*, *"Zoek in Kijk later..."*, of *"Zoek video's in kanalen..."*).
-  - Instant lokale zoekresultaten tijdens het typen.
-  - Mogelijkheid om direct via de YouTube Data API te zoeken binnen het geselecteerde kanaal of over alle kanalen.
-  - Automatische opslag van via de zoekfunctie gevonden YouTube-video's in de lokale Room-database.
-  - Knop om met één klik de zoekinvoer te wissen.
+- **Videoduur Filters & Zoekfunctionaliteit**:
+  - Eerste opzet van de zoek- en filterfunctionaliteit.
 
 ## [1.3] - 2025-01-30
 

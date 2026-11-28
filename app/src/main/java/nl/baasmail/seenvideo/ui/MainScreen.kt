@@ -116,7 +116,7 @@ fun MainScreen(
             startDestination = "home",
             modifier = Modifier.padding(innerPadding)
         ) {
-            composable("home") { VideoListScreen() }
+            composable("home") { VideoListScreen(viewModel = homeViewModel) }
             composable("channels") { ChannelManagementScreen() }
         }
     }

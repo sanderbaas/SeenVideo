@@ -539,13 +539,14 @@ class YouTubeRepository @Inject constructor(
         }
     }
 
-    suspend fun searchVideosOnYouTube(query: String, channelId: String? = null): List<VideoEntity> {
-        if (query.isBlank()) return emptyList()
+    suspend fun searchVideosOnYouTube(query: String, channelId: String? = null, videoDuration: String? = null): List<VideoEntity> {
+        if (query.isBlank() && channelId.isNullOrEmpty() && videoDuration.isNullOrEmpty()) return emptyList()
         
         return try {
             val response = apiService.search(
-                query = query,
+                query = query.ifBlank { null },
                 channelId = channelId,
+                videoDuration = videoDuration,
                 type = "video",
                 maxResults = 25,
                 apiKey = apiKey

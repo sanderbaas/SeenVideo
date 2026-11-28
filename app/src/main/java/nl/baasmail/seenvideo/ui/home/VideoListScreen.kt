@@ -1,5 +1,10 @@
 package nl.baasmail.seenvideo.ui.home
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -12,6 +17,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
@@ -26,6 +32,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -53,6 +61,14 @@ fun VideoListScreen(
     val accessToken by viewModel.accessToken.collectAsState()
     val listState = rememberLazyListState()
     val context = LocalContext.current
+    val focusRequester = remember { FocusRequester() }
+
+    // Auto-focus search input when search is opened
+    LaunchedEffect(uiState.isSearchVisible) {
+        if (uiState.isSearchVisible) {
+            focusRequester.requestFocus()
+        }
+    }
 
     // Fetch token if logged in but no token yet
     LaunchedEffect(userEmail, accessToken) {
@@ -91,44 +107,80 @@ fun VideoListScreen(
             }
         }
 
-        // Video Search Bar
-        val selectedChannelName = uiState.channels.find { it.id == uiState.selectedChannelId }?.name
-        val selectedGroupName = uiState.groups.find { it.id == uiState.selectedGroupId }?.name
-        val searchPlaceholder = when {
-            selectedChannelName != null -> "Zoek in $selectedChannelName..."
-            selectedGroupName != null -> "Zoek in $selectedGroupName..."
-            uiState.isWatchLaterSelected -> "Zoek in Kijk later..."
-            else -> "Zoek video's in kanalen..."
-        }
+        // Expandable Search Bar and Duration Filter Pills
+        AnimatedVisibility(
+            visible = uiState.isSearchVisible,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut()
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                val selectedChannelName = uiState.channels.find { it.id == uiState.selectedChannelId }?.name
+                val selectedGroupName = uiState.groups.find { it.id == uiState.selectedGroupId }?.name
+                val searchPlaceholder = when {
+                    selectedChannelName != null -> "Zoek in $selectedChannelName..."
+                    selectedGroupName != null -> "Zoek in $selectedGroupName..."
+                    uiState.isWatchLaterSelected -> "Zoek in Kijk later..."
+                    else -> "Zoek video's in kanalen..."
+                }
 
-        OutlinedTextField(
-            value = uiState.searchQuery,
-            onValueChange = { viewModel.onSearchQueryChange(it) },
-            placeholder = { Text(searchPlaceholder) },
-            leadingIcon = {
-                Icon(Icons.Default.Search, contentDescription = "Zoeken")
-            },
-            trailingIcon = {
-                if (uiState.searchQuery.isNotEmpty()) {
-                    IconButton(onClick = { viewModel.clearSearchQuery() }) {
-                        Icon(Icons.Default.Close, contentDescription = "Wissen")
+                OutlinedTextField(
+                    value = uiState.searchQuery,
+                    onValueChange = { viewModel.onSearchQueryChange(it) },
+                    placeholder = { Text(searchPlaceholder) },
+                    leadingIcon = {
+                        Icon(Icons.Default.Search, contentDescription = "Zoeken")
+                    },
+                    trailingIcon = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (uiState.searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { viewModel.clearSearchQuery() }) {
+                                    Icon(Icons.Default.Clear, contentDescription = "Wissen")
+                                }
+                            }
+                            IconButton(onClick = { viewModel.setSearchVisible(false) }) {
+                                Icon(Icons.Default.Close, contentDescription = "Sluiten")
+                            }
+                        }
+                    },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { viewModel.searchYouTubeOnline() }),
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .focusRequester(focusRequester)
+                )
+
+                if (uiState.isSearchingOnline) {
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                    )
+                }
+
+                // Duration Filter Pills
+                LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(DurationFilter.entries.toTypedArray()) { filter ->
+                        FilterChip(
+                            selected = uiState.selectedDurationFilter == filter,
+                            onClick = { viewModel.selectDurationFilter(filter) },
+                            label = { Text(filter.label, style = MaterialTheme.typography.labelSmall) },
+                            modifier = Modifier.height(28.dp),
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onTertiaryContainer
+                            )
+                        )
                     }
                 }
-            },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { viewModel.searchYouTubeOnline() }),
-            singleLine = true,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp)
-        )
-
-        if (uiState.isSearchingOnline) {
-            LinearProgressIndicator(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-            )
+            }
         }
 
         // Group Selection Pills (only if groups exist)
@@ -136,7 +188,7 @@ fun VideoListScreen(
             LazyRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 8.dp),
+                    .padding(top = 4.dp),
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -175,10 +227,32 @@ fun VideoListScreen(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            // Search button to the left of "Home"
             item {
                 FilterChip(
-                    selected = uiState.selectedChannelId == null && !uiState.isWatchLaterSelected,
-                    onClick = { viewModel.selectChannel(null) },
+                    selected = uiState.isSearchVisible,
+                    onClick = { viewModel.toggleSearchVisible() },
+                    label = {
+                        Icon(
+                            imageVector = if (uiState.isSearchVisible) Icons.Default.Close else Icons.Default.Search,
+                            contentDescription = if (uiState.isSearchVisible) "Sluit zoeken" else "Zoeken",
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                )
+            }
+
+            item {
+                FilterChip(
+                    selected = uiState.selectedChannelId == null && !uiState.isWatchLaterSelected && !uiState.isSearchVisible,
+                    onClick = {
+                        viewModel.selectChannel(null)
+                        viewModel.setSearchVisible(false)
+                    },
                     label = { Text("Home") }
                 )
             }
@@ -210,13 +284,17 @@ fun VideoListScreen(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (uiState.searchQuery.isNotEmpty()) {
+                    if (uiState.searchQuery.isNotEmpty() || uiState.selectedDurationFilter != DurationFilter.ALL) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier.padding(16.dp)
                         ) {
+                            val filterText = buildString {
+                                if (uiState.searchQuery.isNotEmpty()) append("'${uiState.searchQuery}' ")
+                                if (uiState.selectedDurationFilter != DurationFilter.ALL) append("(${uiState.selectedDurationFilter.label})")
+                            }
                             Text(
-                                text = "Geen lokale video's gevonden voor '${uiState.searchQuery}'",
+                                text = "Geen lokale video's gevonden $filterText",
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = MaterialTheme.colorScheme.outline
                             )
@@ -263,7 +341,7 @@ fun VideoListScreen(
                     )
                 }
 
-                if (uiState.searchQuery.isNotEmpty() && !uiState.isSearchingOnline) {
+                if ((uiState.searchQuery.isNotEmpty() || uiState.selectedDurationFilter != DurationFilter.ALL) && !uiState.isSearchingOnline) {
                     item {
                         Box(
                             modifier = Modifier

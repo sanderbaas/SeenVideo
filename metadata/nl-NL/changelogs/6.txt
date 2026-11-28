@@ -1,0 +1,4 @@
+- Video zoekbalk toegevoegd om snel te zoeken op titel en kanaalnaam.
+- Geïntegreerde videoduur-filters (0-5 min, 5-10 min, 10-15 min, 15-20 min, >20 min).
+- Inklapbare zoekbalk geplaatst direct links van de "Home" knop en in de bovenbalk.
+- Lokaal instant zoeken en optioneel online zoeken via de YouTube API.
